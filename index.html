@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FocusPulse - Создание задачи</title>
+  <!-- Tailwind CSS для дизайна -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Библиотека Telegram Web App -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    /* Плавные переходы цветов на основе CSS переменных Telegram */
+    body {
+      background-color: var(--tg-theme-secondary-bg-color, #f4f5f7);
+      color: var(--tg-theme-text-color, #232323);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      transition: background-color 0.3s, color 0.3s;
+    }
+    .card {
+      background-color: var(--tg-theme-bg-color, #ffffff);
+      border-color: var(--tg-theme-secondary-bg-color, #e5e7eb);
+    }
+    .input-field {
+      background-color: var(--tg-theme-secondary-bg-color, #f4f5f7);
+      color: var(--tg-theme-text-color, #232323);
+      border: 1px solid var(--tg-theme-secondary-bg-color, #e5e7eb);
+    }
+    .input-field:focus {
+      border-color: var(--tg-theme-link-color, #2481cc);
+      outline: none;
+    }
+    .accent-btn {
+      background-color: var(--tg-theme-button-color, #2481cc);
+      color: var(--tg-theme-button-text-color, #ffffff);
+    }
+    .accent-btn:hover {
+      opacity: 0.9;
+    }
+    /* Кастомный календарный день */
+    .calendar-day {
+      transition: all 0.2s ease;
+    }
+    .calendar-day.selected {
+      background-color: var(--tg-theme-button-color, #2481cc) !important;
+      color: var(--tg-theme-button-text-color, #ffffff) !important;
+      font-weight: bold;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="p-4 max-w-md mx-auto min-h-screen flex flex-col justify-between">
+
+  <!-- Контентная часть формы -->
+  <main class="space-y-6">
+    <!-- Шапка приложения -->
+    <header class="flex items-center justify-between border-b pb-4 border-gray-200">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">FocusPulse</h1>
+        <p class="text-xs text-gray-500">Запланируй фокус & Победи лень</p>
+      </div>
+      <div class="p-2 rounded-full bg-blue-100 text-blue-600">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+    </header>
+
+    <!-- Поле: Название задачи -->
+    <section class="space-y-2">
+      <label class="block text-sm font-semibold">📝 Текст задачи</label>
+      <input type="text" id="taskTitle" placeholder="Что нужно сделать?" 
+             class="w-full p-3.5 rounded-xl input-field text-base transition duration-200" required>
+    </section>
+
+    <!-- Календарь на Чистом JS -->
+    <section class="space-y-2 card p-4 rounded-2xl shadow-sm border">
+      <div class="flex items-center justify-between mb-3">
+        <label class="text-sm font-semibold flex items-center gap-1">
+          📅 Выберите дату
+        </label>
+        <div class="flex items-center gap-2">
+          <button id="prevMonth" class="p-1 px-2.5 rounded bg-gray-100 dark:bg-zinc-800 text-sm font-bold">&lt;</button>
+          <span id="currentMonthYear" class="text-sm font-medium">Май 2026</span>
+          <button id="nextMonth" class="p-1 px-2.5 rounded bg-gray-100 dark:bg-zinc-800 text-sm font-bold">&gt;</button>
+        </div>
+      </div>
+      
+      <!-- Сетка календаря -->
+      <div class="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-400 mb-2">
+        <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+      </div>
+      <div id="calendarDays" class="grid grid-cols-7 gap-1 text-center text-sm">
+        <!-- Сгенерировано динамически -->
+      </div>
+    </section>
+
+    <!-- Тайм-пикер (Интерактивный iOS стиль на кнопках для мобильного удобства) -->
+    <section class="space-y-2 card p-4 rounded-2xl shadow-sm border">
+      <label class="block text-sm font-semibold mb-1">⏱️ Выберите время</label>
+      <div class="flex items-center justify-center gap-6">
+        <!-- Часы -->
+        <div class="flex flex-col items-center">
+          <button type="button" onclick="adjustTime('hour', 1)" class="w-10 h-10 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-lg">+</button>
+          <span id="hourVal" class="text-3xl font-bold my-2 w-12 text-center">12</span>
+          <button type="button" onclick="adjustTime('hour', -1)" class="w-10 h-10 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-lg">-</button>
+        </div>
+        <!-- Разделитель -->
+        <span class="text-3xl font-bold pb-4">:</span>
+        <!-- Минуты -->
+        <div class="flex flex-col items-center">
+          <button type="button" onclick="adjustTime('minute', 5)" class="w-10 h-10 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-lg">+</button>
+          <span id="minuteVal" class="text-3xl font-bold my-2 w-12 text-center">00</span>
+          <button type="button" onclick="adjustTime('minute', -5)" class="w-10 h-10 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-lg">-</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Выбор типа защиты от прокрастинации -->
+    <section class="space-y-2">
+      <label class="block text-sm font-semibold">🛡️ Метод Анти-Прокрастинации</label>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="selectCaptcha('none')" id="cap-none" class="p-3.5 rounded-xl border card text-left text-sm font-medium transition duration-200">
+          🟢 Без капчи
+        </button>
+        <button type="button" onclick="selectCaptcha('math')" id="cap-math" class="p-3.5 rounded-xl border card text-left text-sm font-medium transition duration-200">
+          🧮 Математика
+        </button>
+        <button type="button" onclick="selectCaptcha('invisible')" id="cap-invisible" class="p-3.5 rounded-xl border card text-left text-sm font-medium transition duration-200">
+          🎯 Поиск кнопки
+        </button>
+        <button type="button" onclick="selectCaptcha('time')" id="cap-time" class="p-3.5 rounded-xl border card text-left text-sm font-medium transition duration-200">
+          ⏱️ Тайм-трекинг
+        </button>
+      </div>
+    </section>
+
+    <!-- Совместная группа (Опционально) -->
+    <section class="space-y-2">
+      <label class="block text-sm font-semibold">👥 Связать с группой</label>
+      <select id="taskGroup" class="w-full p-3.5 rounded-xl input-field text-sm transition duration-200">
+        <option value="personal">🔒 Личная задача</option>
+        <!-- Будет заполняться из URL-параметров, если пришло из бота -->
+      </select>
+    </section>
+  </main>
+
+  <!-- Кнопка фиксации -->
+  <footer class="mt-8">
+    <button type="button" onclick="submitTask()" class="w-full p-4 rounded-xl accent-btn font-bold text-base shadow-md transition duration-200 transform active:scale-95">
+      🚀 Создать и Запланировать
+    </button>
+  </footer>
+
+  <script>
+    // Инициализация Telegram Web App
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand(); // Разворачиваем на весь экран
+
+    // Хранение состояния
+    let selectedDate = new Date();
+    let currentViewMonth = new Date().getMonth();
+    let currentViewYear = new Date().getFullYear();
+    let selectedHour = 12;
+    let selectedMinute = 0;
+    let selectedCaptchaType = 'none';
+
+    // Парсинг групп из Query Parameters (?groups=g1:Работа,g2:Семья)
+    function loadGroupsFromURL() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const groupsParam = urlParams.get('groups');
+      const selectElement = document.getElementById('taskGroup');
+      
+      if (groupsParam) {
+        const groupsList = groupsParam.split(',');
+        groupsList.forEach(group => {
+          const [id, name] = group.split(':');
+          if (id && name) {
+            const opt = document.createElement('option');
+            opt.value = id;
+            opt.textContent = `👥 Группа: ${decodeURIComponent(name)}`;
+            selectElement.appendChild(opt);
+          }
+        });
+      }
+    }
+
+    // Инициализация кастомного календаря
+    const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+    
+    function renderCalendar() {
+      const headerText = document.getElementById('currentMonthYear');
+      headerText.textContent = `${monthNames[currentViewMonth]} ${currentViewYear}`;
+
+      const firstDayIndex = (new Date(currentViewYear, currentViewMonth, 1).getDay() + 6) % 7;
+      const totalDays = new Date(currentViewYear, currentViewMonth + 1, 0).getDate();
+
+      const daysContainer = document.getElementById('calendarDays');
+      daysContainer.innerHTML = '';
+
+      // Пустые слоты для дней недели
+      for (let i = 0; i < firstDayIndex; i++) {
+        const emptyCell = document.createElement('div');
+        daysContainer.appendChild(emptyCell);
+      }
+
+      // Генерация чисел
+      for (let day = 1; day <= totalDays; day++) {
+        const dayCell = document.createElement('div');
+        dayCell.className = "calendar-day p-2 cursor-pointer font-medium rounded-full hover:bg-gray-200 dark:hover:bg-zinc-800";
+        dayCell.textContent = day;
+
+        // Отметить выбранный день
+        if (selectedDate.getDate() === day && selectedDate.getMonth() === currentViewMonth && selectedDate.getFullYear() === currentViewYear) {
+          dayCell.classList.add('selected');
+        }
+
+        dayCell.onclick = () => {
+          selectedDate = new Date(currentViewYear, currentViewMonth, day);
+          document.querySelectorAll('.calendar-day').forEach(el => el.classList.remove('selected'));
+          dayCell.classList.add('selected');
+        };
+
+        daysContainer.appendChild(dayCell);
+      }
+    }
+
+    // Переключение месяцев
+    document.getElementById('prevMonth').onclick = () => {
+      if (currentViewMonth === 0) {
+        currentViewMonth = 11;
+        currentViewYear--;
+      } else {
+        currentViewMonth--;
+      }
+      renderCalendar();
+    };
+
+    document.getElementById('nextMonth').onclick = () => {
+      if (currentViewMonth === 11) {
+        currentViewMonth = 0;
+        currentViewYear++;
+      } else {
+        currentViewMonth++;
+      }
+      renderCalendar();
+    };
+
+    // Настройка часов и минут (+ / -)
+    function adjustTime(type, val) {
+      if (type === 'hour') {
+        selectedHour = (selectedHour + val + 24) % 24;
+        document.getElementById('hourVal').textContent = String(selectedHour).padStart(2, '0');
+      } else if (type === 'minute') {
+        selectedMinute = (selectedMinute + val + 60) % 60;
+        document.getElementById('minuteVal').textContent = String(selectedMinute).padStart(2, '0');
+      }
+    }
+
+    // Выбор Капчи
+    function selectCaptcha(type) {
+      selectedCaptchaType = type;
+      // Сброс стилей всех кнопок
+      ['none', 'math', 'invisible', 'time'].forEach(t => {
+        const btn = document.getElementById(`cap-${t}`);
+        btn.classList.remove('border-blue-500', 'bg-blue-50/50', 'dark:bg-blue-950/20');
+      });
+
+      // Добавление акцента на активную кнопку
+      const activeBtn = document.getElementById(`cap-${type}`);
+      activeBtn.classList.add('border-blue-500', 'bg-blue-50/50', 'dark:bg-blue-950/20');
+    }
+
+    // Валидация и отправка данных в бот
+    function submitTask() {
+      const title = document.getElementById('taskTitle').value.trim();
+      const group = document.getElementById('taskGroup').value;
+
+      if (!title) {
+        tg.showAlert("❌ Пожалуйста, заполните текст задачи перед подтверждением!");
+        return;
+      }
+
+      // Составляем полную дату и время в формате ISO 8601
+      selectedDate.setHours(selectedHour);
+      selectedDate.setMinutes(selectedMinute);
+      selectedDate.setSeconds(0);
+
+      const offset = selectedDate.getTimezoneOffset();
+      const adjustedDate = new Date(selectedDate.getTime() - (offset * 60 * 1000));
+      const datetimeISO = adjustedDate.toISOString().slice(0, 16);
+
+      const payload = {
+        title: title,
+        datetime: datetimeISO,
+        captcha_type: selectedCaptchaType,
+        group_id: group
+      };
+
+      // Отправка в бот через Telegram API
+      tg.sendData(JSON.stringify(payload));
+    }
+
+    // Первичный рендер
+    window.onload = () => {
+      document.getElementById('hourVal').textContent = String(selectedHour).padStart(2, '0');
+      document.getElementById('minuteVal').textContent = String(selectedMinute).padStart(2, '0');
+      selectCaptcha('none');
+      loadGroupsFromURL();
+      renderCalendar();
+    };
+  </script>
+</body>
+</html>
