@@ -9,7 +9,6 @@
   <!-- Библиотека Telegram Web App -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    /* Плавные переходы цветов на основе CSS переменных Telegram */
     body {
       background-color: var(--tg-theme-secondary-bg-color, #f4f5f7);
       color: var(--tg-theme-text-color, #232323);
@@ -36,7 +35,6 @@
     .accent-btn:hover {
       opacity: 0.9;
     }
-    /* Кастомный календарный день */
     .calendar-day {
       transition: all 0.2s ease;
     }
@@ -79,9 +77,9 @@
           📅 Выберите дату
         </label>
         <div class="flex items-center gap-2">
-          <button id="prevMonth" class="p-1 px-2.5 rounded bg-gray-100 dark:bg-zinc-800 text-sm font-bold">&lt;</button>
+          <button id="prevMonth" type="button" class="p-1 px-2.5 rounded bg-gray-100 dark:bg-zinc-800 text-sm font-bold">&lt;</button>
           <span id="currentMonthYear" class="text-sm font-medium">Май 2026</span>
-          <button id="nextMonth" class="p-1 px-2.5 rounded bg-gray-100 dark:bg-zinc-800 text-sm font-bold">&gt;</button>
+          <button id="nextMonth" type="button" class="p-1 px-2.5 rounded bg-gray-100 dark:bg-zinc-800 text-sm font-bold">&gt;</button>
         </div>
       </div>
       
@@ -94,7 +92,7 @@
       </div>
     </section>
 
-    <!-- Тайм-пикер (Интерактивный iOS стиль на кнопках для мобильного удобства) -->
+    <!-- Тайм-пикер -->
     <section class="space-y-2 card p-4 rounded-2xl shadow-sm border">
       <label class="block text-sm font-semibold mb-1">⏱️ Выберите время</label>
       <div class="flex items-center justify-center gap-6">
@@ -134,12 +132,11 @@
       </div>
     </section>
 
-    <!-- Совместная группа (Опционально) -->
+    <!-- Совместная группа -->
     <section class="space-y-2">
       <label class="block text-sm font-semibold">👥 Связать с группой</label>
       <select id="taskGroup" class="w-full p-3.5 rounded-xl input-field text-sm transition duration-200">
         <option value="personal">🔒 Личная задача</option>
-        <!-- Будет заполняться из URL-параметров, если пришло из бота -->
       </select>
     </section>
   </main>
@@ -151,11 +148,32 @@
     </button>
   </footer>
 
+  <!-- Кастомное Модальное Окно Ошибок (Служит для вывода отладки) -->
+  <div id="errorModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-50">
+    <div class="bg-white dark:bg-zinc-900 rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl border border-red-200">
+      <div class="flex items-center gap-3 text-red-600">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <h3 class="font-bold text-lg">Ошибка WebApp</h3>
+      </div>
+      <p id="errorText" class="text-sm text-gray-600 dark:text-gray-300 break-words"></p>
+      <button type="button" onclick="closeErrorModal()" class="w-full p-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-medium text-sm transition">
+        Понятно
+      </button>
+    </div>
+  </div>
+
   <script>
     // Инициализация Telegram Web App
-    const tg = window.Telegram.WebApp;
-    tg.ready();
-    tg.expand(); // Разворачиваем на весь экран
+    let tg;
+    try {
+      tg = window.Telegram.WebApp;
+      tg.ready();
+      tg.expand();
+    } catch(e) {
+      console.warn("Telegram WebApp API не обнаружено.");
+    }
 
     // Хранение состояния
     let selectedDate = new Date();
@@ -165,27 +183,7 @@
     let selectedMinute = 0;
     let selectedCaptchaType = 'none';
 
-    // Парсинг групп из Query Parameters (?groups=g1:Работа,g2:Семья)
-    function loadGroupsFromURL() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const groupsParam = urlParams.get('groups');
-      const selectElement = document.getElementById('taskGroup');
-      
-      if (groupsParam) {
-        const groupsList = groupsParam.split(',');
-        groupsList.forEach(group => {
-          const [id, name] = group.split(':');
-          if (id && name) {
-            const opt = document.createElement('option');
-            opt.value = id;
-            opt.textContent = `👥 Группа: ${decodeURIComponent(name)}`;
-            selectElement.appendChild(opt);
-          }
-        });
-      }
-    }
-
-    // Инициализация кастомного календаря
+    // Рендер календаря
     const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
     
     function renderCalendar() {
@@ -198,19 +196,16 @@
       const daysContainer = document.getElementById('calendarDays');
       daysContainer.innerHTML = '';
 
-      // Пустые слоты для дней недели
       for (let i = 0; i < firstDayIndex; i++) {
         const emptyCell = document.createElement('div');
         daysContainer.appendChild(emptyCell);
       }
 
-      // Генерация чисел
       for (let day = 1; day <= totalDays; day++) {
         const dayCell = document.createElement('div');
-        dayCell.className = "calendar-day p-2 cursor-pointer font-medium rounded-full hover:bg-gray-200 dark:hover:bg-zinc-800";
+        dayCell.className = "calendar-day p-2 cursor-pointer font-medium rounded-full hover:bg-gray-200 dark:hover:bg-zinc-800 text-center";
         dayCell.textContent = day;
 
-        // Отметить выбранный день
         if (selectedDate.getDate() === day && selectedDate.getMonth() === currentViewMonth && selectedDate.getFullYear() === currentViewYear) {
           dayCell.classList.add('selected');
         }
@@ -246,7 +241,7 @@
       renderCalendar();
     };
 
-    // Настройка часов и минут (+ / -)
+    // Настройка времени (+ / -)
     function adjustTime(type, val) {
       if (type === 'hour') {
         selectedHour = (selectedHour + val + 24) % 24;
@@ -260,53 +255,78 @@
     // Выбор Капчи
     function selectCaptcha(type) {
       selectedCaptchaType = type;
-      // Сброс стилей всех кнопок
       ['none', 'math', 'invisible', 'time'].forEach(t => {
         const btn = document.getElementById(`cap-${t}`);
-        btn.classList.remove('border-blue-500', 'bg-blue-50/50', 'dark:bg-blue-950/20');
+        if (btn) {
+          btn.classList.remove('border-blue-500', 'bg-blue-50/50', 'dark:bg-blue-950/20');
+        }
       });
 
-      // Добавление акцента на активную кнопку
       const activeBtn = document.getElementById(`cap-${type}`);
-      activeBtn.classList.add('border-blue-500', 'bg-blue-50/50', 'dark:bg-blue-950/20');
+      if (activeBtn) {
+        activeBtn.classList.add('border-blue-500', 'bg-blue-50/50', 'dark:bg-blue-950/20');
+      }
+    }
+
+    // Вывод модального окна ошибок на экран
+    function showErrorModal(message) {
+      document.getElementById('errorText').textContent = message;
+      document.getElementById('errorModal').classList.remove('hidden');
+    }
+
+    function closeErrorModal() {
+      document.getElementById('errorModal').classList.add('hidden');
     }
 
     // Валидация и отправка данных в бот
     function submitTask() {
-      const title = document.getElementById('taskTitle').value.trim();
-      const group = document.getElementById('taskGroup').value;
+      try {
+        const title = document.getElementById('taskTitle').value.trim();
+        const group = document.getElementById('taskGroup').value;
 
-      if (!title) {
-        tg.showAlert("❌ Пожалуйста, заполните текст задачи перед подтверждением!");
-        return;
+        if (!title) {
+          if (tg && typeof tg.showAlert === 'function') {
+            tg.showAlert("❌ Пожалуйста, заполните текст задачи!");
+          } else {
+            alert("❌ Пожалуйста, заполните текст задачи!");
+          }
+          return;
+        }
+
+        // Абсолютно безопасный сбор даты без использования toISOString() часовых поясов
+        const yyyy = selectedDate.getFullYear();
+        const mm = String(selectedDate.getMonth() + 1).padStart(2, '0');
+        const dd = String(selectedDate.getDate()).padStart(2, '0');
+        const hh = String(selectedHour).padStart(2, '0');
+        const min = String(selectedMinute).padStart(2, '0');
+        
+        // Формат: YYYY-MM-DDTHH:MM
+        const datetimeISO = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+
+        const payload = {
+          title: title,
+          datetime: datetimeISO,
+          captcha_type: selectedCaptchaType,
+          group_id: group
+        };
+
+        const jsonString = JSON.stringify(payload);
+
+        // Отправка в Telegram
+        if (tg && typeof tg.sendData === 'function') {
+          tg.sendData(jsonString);
+        } else {
+          throw new Error("tg.sendData не поддерживается. Убедитесь, что открыли Web App из клавиатуры бота.");
+        }
+      } catch (err) {
+        showErrorModal(err.message || err);
       }
-
-      // Составляем полную дату и время в формате ISO 8601
-      selectedDate.setHours(selectedHour);
-      selectedDate.setMinutes(selectedMinute);
-      selectedDate.setSeconds(0);
-
-      const offset = selectedDate.getTimezoneOffset();
-      const adjustedDate = new Date(selectedDate.getTime() - (offset * 60 * 1000));
-      const datetimeISO = adjustedDate.toISOString().slice(0, 16);
-
-      const payload = {
-        title: title,
-        datetime: datetimeISO,
-        captcha_type: selectedCaptchaType,
-        group_id: group
-      };
-
-      // Отправка в бот через Telegram API
-      tg.sendData(JSON.stringify(payload));
     }
 
-    // Первичный рендер
     window.onload = () => {
       document.getElementById('hourVal').textContent = String(selectedHour).padStart(2, '0');
       document.getElementById('minuteVal').textContent = String(selectedMinute).padStart(2, '0');
       selectCaptcha('none');
-      loadGroupsFromURL();
       renderCalendar();
     };
   </script>
